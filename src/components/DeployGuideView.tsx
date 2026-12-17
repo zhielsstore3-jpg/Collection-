@@ -15,11 +15,15 @@ interface DeployGuideViewProps {
 const GITHUB_WORKFLOW_SNIPPET = `name: Deploy FakturLink ke GitHub Pages
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "master"]
+  workflow_dispatch:
 permissions:
   contents: read
   pages: write
   id-token: write
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -27,7 +31,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
+      - uses: actions/configure-pages@v5
       - run: |
           if [ -f package-lock.json ]; then npm ci; else npm install; fi
           npm run build
