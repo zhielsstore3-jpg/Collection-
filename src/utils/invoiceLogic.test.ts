@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { APPS_SCRIPT_CODE } from '../services/sheetsApi';
 import {
   buildTeamShareUrl,
   computeDashboardStats,
@@ -363,3 +365,21 @@ test('computeDashboardStats and filterInvoices support COB/CL/AR search and stag
   assert.ok(csv.includes('CL-77'));
   assert.equal(generateReceiptNumber(5, '2026-12-16'), 'TTTF-20261216-0006');
 });
+
+test('APPS_SCRIPT_CODE parses cleanly as valid JavaScript/Apps Script and sanitizes formula cells', () => {
+  const ctx: Record<string, unknown> = {};
+  vm.createContext(ctx);
+  const script = new vm.Script(APPS_SCRIPT_CODE, { filename: 'Code.gs' });
+  script.runInContext(ctx);
+
+  const sanitize = ctx.sanitizeSheetCell as (v: unknown) => string;
+  assert.equal(typeof sanitize, 'function');
+  assert.equal(sanitize('=SUM(A1:A2)'), "'=SUM(A1:A2)");
+  assert.equal(sanitize('+cmd'), "'+cmd");
+  assert.equal(sanitize('-123'), "'-123");
+  assert.equal(sanitize('@calc'), "'@calc");
+  assert.equal(sanitize('\tcell'), "'\tcell");
+  assert.equal(sanitize('\rcell'), "'\rcell");
+  assert.equal(sanitize('COB-2026-101'), 'COB-2026-101');
+});
+

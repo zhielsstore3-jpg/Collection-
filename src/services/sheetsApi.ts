@@ -324,7 +324,9 @@ function ensureSheet(ss, name, headers) {
 
 function sanitizeSheetCell(val) {
   const s = String(val === undefined || val === null ? '' : val);
-  if (/^[=+\-@\t\r]/.test(s)) {
+  const first = s.charAt(0);
+  const code = s.charCodeAt(0);
+  if (first === '=' || first === '+' || first === '-' || first === '@' || code === 9 || code === 13) {
     return "'" + s;
   }
   return s;
@@ -530,6 +532,7 @@ function doPost(e) {
       if (body.logRow) log.appendRow(sanitizeSheetRow(body.logRow));
     } else if (body.action === 'appendUser') {
       const row = sanitizeSheetRow(Array.isArray(body.row) ? body.row.slice(0, 9) : []);
+      while (row.length < 9) row.push('');
       const pwd = String(body.password || '');
       row.push(pwd.length >= 6 ? createPasswordHash(pwd) : '');
       usr.appendRow(row);
@@ -549,6 +552,6 @@ function doPost(e) {
   } finally {
     try {
       lock.releaseLock();
-    } catch (_) {}
+    } catch (_err) {}
   }
 }`;
