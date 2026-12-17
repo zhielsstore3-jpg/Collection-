@@ -367,7 +367,47 @@ test('computeDashboardStats and filterInvoices support COB/CL/AR search and stag
 });
 
 test('APPS_SCRIPT_CODE parses cleanly as valid JavaScript/Apps Script and sanitizes formula cells', () => {
-  const ctx: Record<string, unknown> = {};
+  const createdSheets: Record<string, { rows: unknown[][] }> = {};
+  const mockBook = {
+    getUrl: () => 'https://docs.google.com/spreadsheets/d/mock123/edit',
+    getId: () => 'mock123',
+    getName: () => 'Mock Sheet',
+    getSheetByName: (name: string) => {
+      const s = createdSheets[name];
+      if (!s) return null;
+      return {
+        getLastRow: () => s.rows.length,
+        getLastColumn: () => (s.rows[0] ? s.rows[0].length : 0),
+        appendRow: (r: unknown[]) => s.rows.push(r),
+        setFrozenRows: () => {},
+        getRange: () => ({ setFontWeight: () => {}, setValues: () => {} }),
+      };
+    },
+    insertSheet: (name: string) => {
+      createdSheets[name] = { rows: [] };
+      return mockBook.getSheetByName(name);
+    },
+  };
+
+  const ctx: Record<string, unknown> = {
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => null,
+      create: () => mockBook,
+      openById: () => mockBook,
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        store: {} as Record<string, string>,
+        getProperty(k: string) {
+          return this.store[k] || null;
+        },
+        setProperty(k: string, v: string) {
+          this.store[k] = v;
+        },
+      }),
+    },
+    Logger: { log: () => {} },
+  };
   vm.createContext(ctx);
   const script = new vm.Script(APPS_SCRIPT_CODE, { filename: 'Code.gs' });
   script.runInContext(ctx);
@@ -381,5 +421,13 @@ test('APPS_SCRIPT_CODE parses cleanly as valid JavaScript/Apps Script and saniti
   assert.equal(sanitize('\tcell'), "'\tcell");
   assert.equal(sanitize('\rcell'), "'\rcell");
   assert.equal(sanitize('COB-2026-101'), 'COB-2026-101');
+
+  const setupDatabase = ctx.setupDatabase as () => string;
+  const ensureSheet = ctx.ensureSheet as () => unknown;
+  assert.equal(setupDatabase(), 'https://docs.google.com/spreadsheets/d/mock123/edit');
+  assert.ok(createdSheets['TukarFaktur']);
+  assert.ok(createdSheets['Pengguna']);
+  assert.ok(createdSheets['RiwayatVerifikasi']);
+  assert.ok(ensureSheet());
 });
 

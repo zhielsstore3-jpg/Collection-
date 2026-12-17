@@ -289,10 +289,14 @@ export const APPS_SCRIPT_CODE = `/**
  * Cara pasang:
  * 1. Buka Google Sheets Anda -> menu Ekstensi -> Apps Script
  * 2. Hapus kode lama, tempel seluruh skrip ini, lalu Simpan (Ctrl+S)
- * 3. Klik Terapkan -> Deployment baru -> pilih Jenis: Aplikasi Web
- * 4. Jalankan sebagai: Saya (Me) | Yang memiliki akses: Siapa saja (Anyone)
- * 5. Salin URL Web App (/exec) dan tempel ke halaman Login FakturLink
+ * 3. (Opsional) Pilih fungsi "setupDatabase" lalu klik Jalankan untuk memberi izin akses
+ * 4. Klik Terapkan -> Deployment baru -> pilih Jenis: Aplikasi Web
+ * 5. Jalankan sebagai: Saya (Me) | Yang memiliki akses: Siapa saja (Anyone)
+ * 6. Salin URL Web App (/exec) dan tempel ke halaman Login FakturLink
  */
+
+// Opsional: isi ID Google Sheets jika Apps Script dibuat terpisah (bukan dari menu Ekstensi)
+const SPREADSHEET_ID = '';
 
 const TABS = {
   invoices: 'TukarFaktur',
@@ -306,18 +310,51 @@ const HEADERS = {
   logs: ${JSON.stringify(LOG_HEADERS)},
 };
 
+function setupDatabase() {
+  const ss = getSpreadsheet();
+  ensureSheet(ss, TABS.invoices, HEADERS.invoices);
+  ensureSheet(ss, TABS.users, HEADERS.users);
+  ensureSheet(ss, TABS.logs, HEADERS.logs);
+  Logger.log('Database FakturLink siap: ' + ss.getUrl());
+  return ss.getUrl();
+}
+
+function getSpreadsheet() {
+  const active = SpreadsheetApp.getActiveSpreadsheet();
+  if (active) return active;
+
+  const props = PropertiesService.getScriptProperties();
+  const targetId = String(SPREADSHEET_ID || props.getProperty('FAKTURLINK_SHEET_ID') || '').trim();
+  if (targetId) {
+    try {
+      return SpreadsheetApp.openById(targetId);
+    } catch (_err) {
+      // Buat spreadsheet baru jika ID lama tidak dapat diakses
+    }
+  }
+
+  const created = SpreadsheetApp.create('FakturLink — Database Tukar Faktur');
+  props.setProperty('FAKTURLINK_SHEET_ID', created.getId());
+  return created;
+}
+
 function ensureSheet(ss, name, headers) {
-  let sheet = ss.getSheetByName(name);
+  const book = ss || getSpreadsheet();
+  const sheetName = name || TABS.invoices;
+  const sheetHeaders =
+    Array.isArray(headers) && headers.length > 0 ? headers : HEADERS.invoices;
+
+  let sheet = book.getSheetByName(sheetName);
   if (!sheet) {
-    sheet = ss.insertSheet(name);
+    sheet = book.insertSheet(sheetName);
   }
   if (sheet.getLastRow() === 0) {
-    sheet.appendRow(headers);
+    sheet.appendRow(sheetHeaders);
     sheet.setFrozenRows(1);
-    sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');
-  } else if (name === TABS.users && sheet.getLastColumn() < headers.length) {
-    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-    sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+    sheet.getRange(1, 1, 1, sheetHeaders.length).setFontWeight('bold');
+  } else if (sheetName === TABS.users && sheet.getLastColumn() < sheetHeaders.length) {
+    sheet.getRange(1, 1, 1, sheetHeaders.length).setValues([sheetHeaders]);
+    sheet.getRange(1, 1, 1, sheetHeaders.length).setFontWeight('bold');
   }
   return sheet;
 }
@@ -397,7 +434,7 @@ function jsonOut(obj) {
 
 function doGet() {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getSpreadsheet();
     const inv = ensureSheet(ss, TABS.invoices, HEADERS.invoices);
     const usr = ensureSheet(ss, TABS.users, HEADERS.users);
     const log = ensureSheet(ss, TABS.logs, HEADERS.logs);
@@ -425,7 +462,7 @@ function doPost(e) {
   try {
     lock.waitLock(15000);
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = getSpreadsheet();
     const inv = ensureSheet(ss, TABS.invoices, HEADERS.invoices);
     const usr = ensureSheet(ss, TABS.users, HEADERS.users);
     const log = ensureSheet(ss, TABS.logs, HEADERS.logs);
