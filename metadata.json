@@ -1,0 +1,6 @@
+{
+  "name": "FakturLink — Tukar Faktur & Verifikasi Dokumen",
+  "description": "Aplikasi web siap deploy ke GitHub Pages yang terhubung langsung dengan Google Sheets sebagai database real-time untuk pencatatan dan verifikasi tukar faktur antara debitur dan collector.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
